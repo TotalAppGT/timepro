@@ -5,7 +5,10 @@ export const registerSchema = z.object({
   company: z.string().min(2, "Escribe el nombre de tu empresa").max(80),
   email: z.string().email("Correo electrónico no válido").max(120),
   phone: z.string().min(8, "Número de teléfono no válido").max(20).optional().or(z.literal("")),
-  password: z.string().min(8, "La contraseña debe tener al menos 8 caracteres").max(72),
+  password: z.string().min(8, "La contraseña debe tener al menos 8 caracteres").max(72)
+    .regex(/[A-Z]/, "La contraseña debe incluir una mayúscula")
+    .regex(/[a-z]/, "La contraseña debe incluir una minúscula")
+    .regex(/[0-9]/, "La contraseña debe incluir un número"),
   plan: z.string().optional(),
 });
 

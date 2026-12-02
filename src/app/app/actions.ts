@@ -677,7 +677,9 @@ export async function changePassword(input: { current: string; next: string }) {
   if (!user) return { error: "Usuario no encontrado" };
   const valid = await bcrypt.compare(input.current, user.passwordHash);
   if (!valid) return { error: "La contraseña actual es incorrecta" };
-  if (input.next.length < 8) return { error: "La nueva contraseña debe tener al menos 8 caracteres" };
+  if (input.next.length < 8 || input.next.length > 72 || !/[A-Z]/.test(input.next) || !/[a-z]/.test(input.next) || !/[0-9]/.test(input.next)) {
+    return { error: "La nueva contraseña debe tener 8-72 caracteres, mayúscula, minúscula y número" };
+  }
   await prisma.user.update({ where: { id: ctx.id }, data: { passwordHash: await bcrypt.hash(input.next, 10) } });
   return { ok: true };
 }
@@ -843,7 +845,13 @@ export async function acceptInvite(token: string, input: { name: string; email: 
   if (!invite || invite.status !== "PENDING" || invite.expiresAt < new Date()) {
     return { error: "Esta invitación no es válida o ya expiró" };
   }
-  const existing = await prisma.user.findUnique({ where: { email: input.email.toLowerCase() } });
+  const email = input.email.trim().toLowerCase();
+  if (email !== invite.email.toLowerCase()) return { error: "Usa el correo al que se envió la invitación" };
+  if (input.name.trim().length < 2 || input.name.trim().length > 80) return { error: "El nombre no es válido" };
+  if (input.password.length < 8 || input.password.length > 72 || !/[A-Z]/.test(input.password) || !/[a-z]/.test(input.password) || !/[0-9]/.test(input.password)) {
+    return { error: "La contraseña debe tener 8-72 caracteres, mayúscula, minúscula y número" };
+  }
+  const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) return { error: "Este correo ya tiene una cuenta" };
 
   const passwordHash = await bcrypt.hash(input.password, 10);
@@ -851,7 +859,7 @@ export async function acceptInvite(token: string, input: { name: string; email: 
     data: {
       organizationId: invite.organizationId,
       name: input.name,
-      email: input.email.toLowerCase(),
+       email,
       passwordHash,
       role: invite.role,
       isOwner: false,

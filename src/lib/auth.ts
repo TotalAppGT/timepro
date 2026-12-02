@@ -18,7 +18,9 @@ export interface SessionUser {
 
 function secretKey(): Uint8Array {
   const secret = process.env.AUTH_SECRET;
-  if (!secret) throw new Error("Falta AUTH_SECRET en las variables de entorno");
+  if (!secret || (process.env.NODE_ENV === "production" && secret.length < 32)) {
+    throw new Error("AUTH_SECRET debe existir y tener al menos 32 caracteres en producción");
+  }
   return new TextEncoder().encode(secret);
 }
 
@@ -89,24 +91,32 @@ export async function requireSession(): Promise<AuthContext> {
   const session = await getSession();
   if (!session) redirect("/iniciar-sesion?next=/app");
 
-  const org = await prisma.organization.findUnique({
-    where: { id: session.orgId },
+  const user = await prisma.user.findFirst({
+    where: { id: session.id, organizationId: session.orgId, active: true },
     select: {
-      planCode: true,
-      subscriptionStatus: true,
-      trialEndsAt: true,
+      id: true, organizationId: true, name: true, email: true, role: true, isOwner: true,
+      organization: { select: { planCode: true, subscriptionStatus: true, trialEndsAt: true } },
     },
   });
+  if (!user) {
+    await destroySessionCookie();
+    redirect("/iniciar-sesion?next=/app");
+  }
 
-  const plan = getPlan(org?.planCode ?? "BASIC");
+  const plan = getPlan(user.organization.planCode ?? "BASIC");
 
   return {
-    ...session,
-    planCode: org?.planCode ?? "BASIC",
+    id: user.id,
+    orgId: user.organizationId,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    isOwner: user.isOwner,
+    planCode: user.organization.planCode ?? "BASIC",
     planName: plan.name,
     maxUsers: plan.maxUsers,
-    subscriptionStatus: org?.subscriptionStatus ?? "TRIAL",
-    trialEndsAt: org?.trialEndsAt ?? null,
+    subscriptionStatus: user.organization.subscriptionStatus ?? "TRIAL",
+    trialEndsAt: user.organization.trialEndsAt ?? null,
   };
 }
 

@@ -10,12 +10,15 @@ export const runtime = "nodejs";
 
 export async function POST(req: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
+  if (!/^[A-Za-z0-9_-]{20,200}$/.test(token)) {
+    return NextResponse.json({ ok: false, error: "Solicitud de aprobación no encontrada" }, { status: 404 });
+  }
   const body = await req.json().catch(() => null);
   if (!body) return NextResponse.json({ ok: false, error: "Solicitud inválida" }, { status: 400 });
 
   const name = String(body.name || "").trim();
   const signature = String(body.signature || "");
-  if (!name || !signature) {
+  if (!name || name.length > 120 || !signature || signature.length > 1_500_000) {
     return NextResponse.json({ ok: false, error: "Nombre y firma son obligatorios" }, { status: 400 });
   }
   const confirmations = Array.isArray(body.confirmations) ? body.confirmations.map(String) : [];
@@ -35,10 +38,18 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
   const userAgent = req.headers.get("user-agent") || null;
 
-  const stored = await uploadDataUrl(signature, `orgs/${org.id}/signatures`);
+  let stored;
+  try {
+    stored = await uploadDataUrl(signature, `orgs/${org.id}/signatures`);
+  } catch {
+    return NextResponse.json({ ok: false, error: "La firma no tiene un formato válido" }, { status: 400 });
+  }
 
   const role = String(body.role || "CLIENTE");
-  const comments = String(body.comments || "").trim() || null;
+  if (!["CLIENTE", "TECNICO", "RESPONSABLE", "TESTIGO"].includes(role)) {
+    return NextResponse.json({ ok: false, error: "Rol no válido" }, { status: 400 });
+  }
+  const comments = String(body.comments || "").trim().slice(0, 2000) || null;
 
   const sig = await prisma.signature.create({
     data: {

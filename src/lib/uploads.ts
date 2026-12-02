@@ -64,11 +64,14 @@ export async function uploadFile(opts: {
 export function dataUrlToBuffer(dataUrl: string): { buffer: Buffer; mime: string } | null {
   const match = /^data:([^;]+);base64,(.+)$/.exec(dataUrl);
   if (!match) return null;
-  return { buffer: Buffer.from(match[2], "base64"), mime: match[1] };
+  const mime = match[1].toLowerCase();
+  if (!["image/png", "image/jpeg", "image/jpg", "image/webp"].includes(mime)) return null;
+  if (match[2].length > 1_500_000) return null;
+  return { buffer: Buffer.from(match[2], "base64"), mime };
 }
 
 export async function uploadDataUrl(dataUrl: string, folder: string): Promise<StoredFile> {
   const parsed = dataUrlToBuffer(dataUrl);
-  if (!parsed) return { url: dataUrl };
+  if (!parsed) throw new Error("Archivo inválido: solo se permiten imágenes PNG, JPEG o WebP de hasta 1 MB");
   return uploadFile({ data: parsed.buffer, mime: parsed.mime, folder });
 }
