@@ -35,4 +35,7 @@ COPY --from=builder /app/node_modules ./node_modules
 USER nextjs
 EXPOSE 3000
 
-CMD ["sh", "-c", "npx prisma db push --skip-generate --accept-data-loss || true; node server.js"]
+# Las migraciones/schema se aplican como paso operativo explícito, nunca al
+# arrancar la aplicación. Esto evita bloquear el servicio o aceptar pérdida de
+# datos durante un redeploy.
+CMD ["node", "server.js"]
